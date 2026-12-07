@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair Trader</title>
+<style>
+  :root{--bg:#0e1116;--card:#171c24;--line:#2a3340;--tx:#e8edf3;--mut:#8b97a7;--up:#2bb673;--dn:#e5484d;--acc:#4c8dff;--warn:#f5a524;--inp:#0e1116}
+  @media (prefers-color-scheme: light){:root{--bg:#f3f5f8;--card:#fff;--line:#d9dfe7;--tx:#16202c;--mut:#5f6c7b;--up:#14894f;--dn:#c8323a;--acc:#2563eb;--warn:#b7791f;--inp:#f3f5f8}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px;max-width:560px;margin-inline:auto}
+  h1{font-size:20px;margin:4px 0 2px} .sub{color:var(--mut);font-size:13px;margin-bottom:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 10px;font-weight:600}
+  label{display:block;font-size:12px;color:var(--mut);margin:0 0 4px}
+  input,select{width:100%;background:var(--inp);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px}
+  button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:13px;cursor:pointer;color:#fff;background:var(--acc);width:100%}
+  button.sec{background:transparent;border:1px solid var(--line);color:var(--tx)}
+  button.stop{background:var(--dn)} button:disabled{opacity:.45;cursor:not-allowed}
+  .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+  .seg button{background:transparent;border:1px solid var(--line);color:var(--tx);padding:10px}
+  .seg button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700}
+  .demo{background:color-mix(in srgb,var(--up) 22%,transparent);color:var(--up)}
+  .real{background:color-mix(in srgb,var(--dn) 22%,transparent);color:var(--dn)}
+  .legs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .leg{border:1px solid var(--line);border-radius:10px;padding:10px;min-height:96px}
+  .leg b{display:block;font-size:13px} .leg small{color:var(--mut);display:block}
+  .win{color:var(--up)} .loss{color:var(--dn)} .mut{color:var(--mut)}
+  .big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;margin-top:10px}
+  .stats div{font-size:11px;color:var(--mut)} .stats span{display:block;font-size:16px;font-weight:700;color:var(--tx)}
+  table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+  th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)} th:first-child,td:first-child{text-align:left}
+  th{color:var(--mut);font-weight:600}
+  #msg{font-size:13px;margin:8px 0 0;min-height:18px} .err{color:var(--dn)} .ok{color:var(--up)}
+  .note{font-size:12px;color:var(--mut);line-height:1.45}
+  .chk{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--mut);margin-top:8px} .chk input{width:auto;margin-top:2px}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<h1>Pair Trader</h1>
+<div class="sub">Buys two opposite Deriv contracts at the same time and books each pair after both settle.</div>
+
+<div class="card" id="connCard">
+  <h2>1 · Connect</h2>
+  <label for="token">Deriv API token (demo account, Read + Trade)</label>
+  <input id="token" type="password" autocomplete="off" placeholder="paste token">
+  <div class="row" style="margin-top:10px">
+    <div><label for="appid">App ID</label><input id="appid" value="1089" inputmode="numeric"></div>
+    <div style="display:flex;align-items:flex-end"><button id="btnConnect">Connect</button></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="allowReal"><span>Allow REAL-money accounts (leave off for testing)</span></label>
+  <div id="acct" class="hide" style="margin-top:10px"></div>
+  <p class="note" style="margin:10px 0 0">The token stays in this page's memory and is sent only to Deriv. Closing the tab forgets it.</p>
+</div>
+
+<div class="card">
+  <h2>2 · Strategy</h2>
+  <div class="seg"><button id="sRuns" class="on">Only Ups / Only Downs</button><button id="sHL">Higher / Lower</button></div>
+  <div class="row3">
+    <div><label for="symbol">Market</label>
+      <select id="symbol"><option>R_100</option><option>R_50</option><option>R_25</option><option>R_10</option><option>1HZ100V</option><option>1HZ10V</option></select></div>
+    <div><label for="dur">Ticks</label><input id="dur" type="number" min="1" max="10" value="3" inputmode="numeric"></div>
+    <div><label for="stake">Stake / leg</label><input id="stake" type="number" min="0.35" step="0.01" value="1" inputmode="decimal"></div>
+  </div>
+  <div id="hlBox" class="row hide">
+    <div><label for="hlmode">Barrier mode</label>
+      <select id="hlmode"><option value="mirror">Mirror: Higher +x / Lower −x</option><option value="overlap">Overlap: Higher −x / Lower +x</option><option value="same">Same: both +x</option></select></div>
+    <div><label for="barrier">Barrier distance x</label><input id="barrier" type="number" step="0.01" value="0.30" inputmode="decimal"></div>
+  </div>
+  <div class="row3">
+    <div><label for="target">Target +</label><input id="target" type="number" value="5" step="0.5"></div>
+    <div><label for="stop">Stop loss −</label><input id="stop" type="number" value="10" step="0.5"></div>
+    <div><label for="maxc">Max pairs</label><input id="maxc" type="number" value="20" min="1"></div>
+  </div>
+  <div class="row">
+    <div><label for="mart">Martingale ×  (1 = off)</label><input id="mart" type="number" value="1" step="0.1" min="1"></div>
+    <div><label for="maxmult">Max stake multiple</label><input id="maxmult" type="number" value="8" min="1"></div>
+  </div>
+  <div class="row">
+    <button id="btnOne" disabled>Place one pair</button>
+    <button id="btnAuto" class="sec" disabled>Auto-run</button>
+  </div>
+  <button id="btnStop" class="stop hide">Stop after this pair</button>
+  <div id="msg"></div>
+</div>
+
+<div class="card">
+  <h2>Live pair</h2>
+  <div class="legs">
+    <div class="leg" id="legA"><b>Leg A</b><small>waiting…</small></div>
+    <div class="leg" id="legB"><b>Leg B</b><small>waiting…</small></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Result (Net = payouts − stakes)</h2>
+  <div class="big" id="total">+0.00</div>
+  <div class="stats">
+    <div>pairs<span id="nPairs">0</span></div><div>one win<span id="nOne">0</span></div>
+    <div>both lost<span id="nLost">0</span></div><div>both won<span id="nBoth">0</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>History</h2>
+  <table><thead><tr><th>#</th><th>A</th><th>B</th><th>stakes</th><th>net</th><th>same tick</th></tr></thead><tbody id="hist"></tbody></table>
+  <div class="row" style="margin-top:10px"><button class="sec" id="btnCsv">Download CSV</button><button class="sec" id="btnReset">Reset totals</button></div>
+</div>
+
+<p class="note">Trading is risky. With fairly priced contracts a pair loses about 3% of its stakes on average; barriers and ticks change how often you win, not that average. Start on a demo account.</p>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let ws = null, rid = 0, acct = null, strategy = "runs", running = false, stopFlag = false;
+const pending = new Map(), poc = {}, waiters = {};
+let total = 0, nPairs = 0, nOne = 0, nLost = 0, nBoth = 0;
+const rows = [];
+
+const f2 = x => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(2);
+const say = (t, cls) => { const m = $("msg"); m.textContent = t; m.className = cls || ""; };
+
+/* ---------------------------------------------------------------- connection */
+function wsURL() {
+  const q = new URLSearchParams(location.search).get("ws");          // ?ws=ws://127.0.0.1:1234/ for the offline test
+  return q || `wss://ws.derivws.com/websockets/v3?app_id=${encodeURIComponent($("appid").value.trim() || "1089")}`;
+}
+function send(obj) {                       // returns a promise for the first response
+  rid += 1; obj.req_id = rid;
+  return new Promise((res, rej) => { pending.set(rid, { res, rej }); ws.send(JSON.stringify(obj)); });
+}
+function onMsg(ev) {
+  let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+  if (m.msg_type === "proposal_open_contract" && m.proposal_open_contract) {
+    const p = m.proposal_open_contract, id = p.contract_id;
+    if (id != null) {
+      poc[id] = p; renderLegs();
+      if (p.is_sold || ["won", "lost", "sold"].includes(p.status)) { const w = waiters[id]; if (w) w(p); }
+    }
+  }
+  const pend = pending.get(m.req_id);
+  if (pend) { pending.delete(m.req_id); pend.res(m); }
+}
+async function connect() {
+  const token = $("token").value.trim() || (new URLSearchParams(location.search).get("ws") ? "mock" : "");
+  if (!token) return say("Paste your API token first.", "err");
+  try { if (ws) ws.close(); } catch (e) {}
+  say("Connecting…");
+  ws = new WebSocket(wsURL());
+  ws.onmessage = onMsg;
+  ws.onclose = () => { acct = null; setReady(false); if (!running) say("Disconnected.", "err"); };
+  ws.onerror = () => say("Connection error. Check internet / App ID.", "err");
+  await new Promise(r => { ws.onopen = r; });
+  const a = await send({ authorize: token });
+  if (a.error) { say("Authorize failed: " + a.error.message, "err"); ws.close(); return; }
+  acct = a.authorize;
+  const virtual = !!acct.is_virtual;
+  if (!virtual && !$("allowReal").checked) {
+    say("That is a REAL account. Tick “Allow REAL-money accounts” if you really mean it, or use a demo token.", "err");
+    ws.close(); return;
+  }
+  $("acct").classList.remove("hide");
+  $("acct").innerHTML = `<span class="badge ${virtual ? "demo" : "real"}">${virtual ? "DEMO" : "REAL"}</span> ${acct.loginid} · ${acct.balance} ${acct.currency}`;
+  say("Connected.", "ok"); setReady(true);
+}
+function setReady(on) { $("btnOne").disabled = !on || running; $("btnAuto").disabled = !on || running; }
+
+/* ---------------------------------------------------------------- strategy */
+function legDefs(p) {
+  const base = { basis: "stake", currency: acct.currency, duration: p.dur, duration_unit: "t", symbol: p.symbol };
+  if (strategy === "runs") return [
+    { name: "Only Ups", params: { ...base, contract_type: "RUNHIGH" } },
+    { name: "Only Downs", params: { ...base, contract_type: "RUNLOW" } }];
+  const x = p.barrier.toFixed(2);
+  const [sa, sb] = { mirror: ["+", "-"], overlap: ["-", "+"], same: ["+", "+"] }[p.mode];
+  return [
+    { name: `Higher ${sa}${x}`, params: { ...base, contract_type: "CALL", barrier: sa + x } },
+    { name: `Lower ${sb}${x}`, params: { ...base, contract_type: "PUT", barrier: sb + x } }];
+}
+function readParams() {
+  return { symbol: $("symbol").value, dur: parseInt($("dur").value, 10), stake: parseFloat($("stake").value),
+    barrier: parseFloat($("barrier").value), mode: $("hlmode").value, target: parseFloat($("target").value),
+    stop: parseFloat($("stop").value), maxc: parseInt($("maxc").value, 10), mart: parseFloat($("mart").value) || 1,
+    maxmult: parseFloat($("maxmult").value) || 1 };
+}
+
+/* ---------------------------------------------------------------- one pair */
+let live = { defs: [], ids: [null, null], errs: [null, null] };
+function renderLegs() {
+  ["A", "B"].forEach((k, i) => {
+    const el = $("leg" + k), d = live.defs[i], id = live.ids[i];
+    if (!d) { el.innerHTML = `<b>Leg ${k}</b><small>waiting…</small>`; return; }
+    if (live.errs[i]) { el.innerHTML = `<b>${d.name}</b><small class="loss">rejected: ${live.errs[i]}</small>`; return; }
+    const p = id != null ? poc[id] : null;
+    if (!p || !(p.is_sold || ["won", "lost", "sold"].includes(p.status))) {
+      el.innerHTML = `<b>${d.name}</b><small>open · #${id ?? "…"}</small><small>entry ${p?.entry_spot ?? p?.entry_tick ?? "…"}</small>`; return;
+    }
+    const ret = parseFloat(p.sell_price || 0), w = ret > 0;
+    el.innerHTML = `<b>${d.name}</b><small class="${w ? "win" : "loss"}">${w ? "WIN" : "LOSS"} · return ${ret.toFixed(2)}</small><small>entry ${p.entry_spot ?? p.entry_tick ?? "?"} → exit ${p.exit_tick ?? p.exit_tick_display_value ?? "?"}</small>`;
+  });
+}
+async function placePair(stake, p) {
+  const defs = legDefs(p);
+  live = { defs, ids: [null, null], errs: [null, null] }; renderLegs();
+  // BOTH requests are written back to back, before awaiting either reply
+  const ra = send({ buy: 1, price: stake, parameters: { ...defs[0].params, amount: stake } });
+  const rb = send({ buy: 1, price: stake, parameters: { ...defs[1].params, amount: stake } });
+  const res = await Promise.all([ra, rb]);
+  const buys = res.map((r, i) => { if (r.error) { live.errs[i] = r.error.message; return null; } live.ids[i] = r.buy.contract_id; return r.buy; });
+  renderLegs();
+  if (!buys[0] && !buys[1]) throw new Error("Both buys rejected: " + (live.errs[0] || "") + " | check barrier/ticks/market");
+  const opened = buys.map((b, i) => b ? i : -1).filter(i => i >= 0);
+  const settle = opened.map(i => new Promise((resolve, reject) => {
+    const id = buys[i].contract_id, t = setTimeout(() => reject(new Error("Timed out waiting for settlement")), (90 + p.dur * 4) * 1000);
+    waiters[id] = v => { clearTimeout(t); resolve(v); };
+    if (poc[id] && (poc[id].is_sold || ["won", "lost", "sold"].includes(poc[id].status))) { clearTimeout(t); resolve(poc[id]); }
+    else send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 });
+  }));
+  await Promise.all(settle);
+  const ret = [0, 0], entry = [null, null];
+  opened.forEach(i => { const q = poc[buys[i].contract_id]; ret[i] = parseFloat(q.sell_price || 0); entry[i] = q.entry_spot ?? q.entry_tick ?? null; });
+  const stakes = buys.reduce((s, b) => s + (b ? parseFloat(b.buy_price) : 0), 0);
+  const net = Math.round((ret[0] + ret[1] - stakes) * 100) / 100;
+  return { ret, entry, stakes, net, partial: opened.length < 2 };
+}
+function book(r, stake) {
+  total = Math.round((total + r.net) * 100) / 100; nPairs += 1;
+  if (r.partial) {} else if (r.ret[0] > 0 && r.ret[1] > 0) nBoth += 1; else if (r.ret[0] > 0 || r.ret[1] > 0) nOne += 1; else nLost += 1;
+  const same = r.entry[0] != null && r.entry[0] === r.entry[1];
+  rows.push({ n: nPairs, stake, a: r.ret[0], b: r.ret[1], stakes: r.stakes, net: r.net, total, same, ea: r.entry[0], eb: r.entry[1], t: new Date().toISOString() });
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${nPairs}</td><td class="${r.ret[0] > 0 ? "win" : "mut"}">${r.ret[0].toFixed(2)}</td><td class="${r.ret[1] > 0 ? "win" : "mut"}">${r.ret[1].toFixed(2)}</td><td>${r.stakes.toFixed(2)}</td><td class="${r.net >= 0 ? "win" : "loss"}">${f2(r.net)}</td><td>${same ? "yes" : "no"}</td>`;
+  $("hist").prepend(tr);
+  $("total").textContent = f2(total); $("total").className = "big " + (total >= 0 ? "win" : "loss");
+  $("nPairs").textContent = nPairs; $("nOne").textContent = nOne; $("nLost").textContent = nLost; $("nBoth").textContent = nBoth;
+}
+
+/* ---------------------------------------------------------------- runs */
+function lock(on) {
+  running = on; setReady(!!acct);
+  $("btnStop").classList.toggle("hide", !on); $("btnOne").disabled = on || !acct; $("btnAuto").disabled = on || !acct;
+}
+async function runPairs(auto) {
+  const p = readParams();
+  if (!(p.stake >= 0.35) || !(p.dur >= 1)) return say("Check stake and ticks.", "err");
+  lock(true); stopFlag = false; say(auto ? "Auto-run started…" : "Pair sent…");
+  let stake = p.stake, count = 0;
+  try {
+    do {
+      count += 1;
+      const r = await placePair(stake, p);
+      book(r, stake);
+      if (auto) {
+        if (total >= p.target) { say(`Target reached (${f2(total)}). Stopped.`, "ok"); break; }
+        if (total <= -p.stop) { say(`Stop loss hit (${f2(total)}). Stopped.`, "err"); break; }
+        if (count >= p.maxc) { say(`Max pairs reached (${f2(total)}).`, "ok"); break; }
+        if (p.mart > 1) stake = r.net < 0 ? Math.round(Math.min(stake * p.mart, p.stake * p.maxmult) * 100) / 100 : p.stake;
+        say(`Pair ${nPairs} booked ${f2(r.net)} · next stake ${stake}`);
+      } else say(`Pair booked ${f2(r.net)}.`, r.net >= 0 ? "ok" : "");
+    } while (auto && !stopFlag);
+    if (auto && stopFlag) say("Stopped.", "");
+  } catch (e) { say(e.message, "err"); }
+  lock(false);
+}
+
+/* ---------------------------------------------------------------- UI wiring */
+function setStrategy(s) {
+  strategy = s; $("sRuns").classList.toggle("on", s === "runs"); $("sHL").classList.toggle("on", s === "hl");
+  $("hlBox").classList.toggle("hide", s !== "hl"); $("dur").value = s === "runs" ? 3 : 5;
+}
+$("sRuns").onclick = () => setStrategy("runs"); $("sHL").onclick = () => setStrategy("hl");
+$("btnConnect").onclick = () => connect().catch(e => say(String(e), "err"));
+$("btnOne").onclick = () => runPairs(false); $("btnAuto").onclick = () => runPairs(true);
+$("btnStop").onclick = () => { stopFlag = true; say("Will stop after this pair…"); };
+$("btnReset").onclick = () => { total = nPairs = nOne = nLost = nBoth = 0; rows.length = 0; $("hist").innerHTML = ""; ["nPairs","nOne","nLost","nBoth"].forEach(i => $(i).textContent = 0); $("total").textContent = "+0.00"; $("total").className = "big"; };
+$("btnCsv").onclick = () => {
+  const head = "pair,time,stake_each,return_A,return_B,stakes,net,total_net,entry_A,entry_B,same_entry\n";
+  const body = rows.map(r => [r.n, r.t, r.stake, r.a, r.b, r.stakes, r.net, r.total, r.ea, r.eb, r.same].join(",")).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([head + body], { type: "text/csv" }));
+  a.download = "pairs.csv"; a.click();
+};
+$("total").className = "big";
+</script>
+</body>
+</html>
